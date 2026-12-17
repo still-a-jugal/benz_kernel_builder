@@ -123,11 +123,48 @@ jobs:
         working-directory: ${{ env.KERNEL_DIR }}
         run: |
           git clone --depth=1 --branch "$SUSFS_BRANCH" "$SUSFS_REPO" "$SUSFS_DIR"
+          SUSFS_PATCH="$SUSFS_DIR/kernel_patches/50_add_susfs_in_${SUSFS_BRANCH}.patch"
 
           cp -r "$SUSFS_DIR"/kernel_patches/fs/* fs/
           cp -r "$SUSFS_DIR"/kernel_patches/include/linux/* include/linux/
 
-          if ! patch -p1 --forward --no-backup-if-mismatch < "$SUSFS_DIR/kernel_patches/50_add_susfs_in_${SUSFS_BRANCH}.patch"; then
+          # Linux 5.15.227 backported upstream 0fac3ed473dd, which adds "if (error) goto out_path;" right
+          # after vfs_getattr() in vfs_statx(). The SUSFS patch predates it, so add those two lines to the
+          # context of its vfs_statx() hunk; SUSFS's code then goes after the error check. This is skipped
+          # when the kernel doesn't have the check or the SUSFS patch already accounts for it.
+          python3 - "$SUSFS_PATCH" fs/stat.c <<'EOF'
+          import re
+          import sys
+          from pathlib import Path
+
+          patch_file, stat_c = Path(sys.argv[1]), Path(sys.argv[2])
+          anchor = b"\terror = vfs_getattr(&path, stat, request_mask, flags);"
+          check = [b"\tif (error)", b"\t\tgoto out_path;"]
+
+          src = stat_c.read_bytes().split(b"\n")
+          patch = patch_file.read_bytes().split(b"\n")
+          ctx = b" " + anchor
+          if anchor not in src or ctx not in patch:
+              sys.exit(0)
+          i = src.index(anchor)
+          if src[i + 1:i + 3] != check:
+              sys.exit(0)
+
+          i = patch.index(ctx)
+          start = max(j for j in range(i) if patch[j].startswith(b"@@ "))
+          end = next((j for j in range(i, len(patch)) if patch[j].startswith((b"@@ ", b"diff "))), len(patch))
+          if any(line[1:] == check[1] for line in patch[start:end]):
+              sys.exit(0)
+
+          patch[i + 1:i + 1] = [b" " + line for line in check]
+          patch[start] = re.sub(rb"^@@ -(\d+),(\d+) \+(\d+),(\d+) @@",
+                                lambda m: b"@@ -%s,%d +%s,%d @@" % (m[1], int(m[2]) + 2, m[3], int(m[4]) + 2),
+                                patch[start])
+          patch_file.write_bytes(b"\n".join(patch))
+          print("::notice::Adapted the SUSFS vfs_statx() hunk to the vfs_getattr() error check from Linux 5.15.227")
+          EOF
+
+          if ! patch -p1 --forward --no-backup-if-mismatch < "$SUSFS_PATCH"; then
             echo "::error::SUSFS patch did not apply cleanly"
             find . -name '*.rej' -print -exec cat {} \;
             exit 1

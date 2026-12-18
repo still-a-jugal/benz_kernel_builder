@@ -229,6 +229,26 @@ jobs:
           cd "$ANYKERNEL_DIR"
           rm -rf .git .github README.md
 
+          # AnyKernel3 only reads the active slot from getprop and /proc/cmdline. crDroid recovery
+          # may not expose it through getprop, and this device passes androidboot.* via bootconfig
+          # instead of the cmdline, so no slot is found and AnyKernel3 aborts with
+          # "Unable to determine boot partition". Fall back to /proc/bootconfig in both slot lookups.
+          cat > tools/bootconfig-slot.sh <<'EOF'
+          #!/sbin/sh
+          [ -r /proc/bootconfig ] || exit 1;
+          slot=$(sed -nE 's/^androidboot\.slot(_suffix)?[[:space:]]*=[[:space:]]*"?_?([ab])"?[[:space:]]*$/_\2/p' /proc/bootconfig | head -n1);
+          [ "$slot" ] && echo "$slot";
+          EOF
+          # shellcheck disable=SC2016
+          sed -i -E 's#^( *)\[ "\$(SLOT|slot)" == "normal" \] && unset \2;$#&\n\1[ "$\2" ] || \2=$(sh $AKHOME/tools/bootconfig-slot.sh);#' \
+            tools/ak3-core.sh META-INF/com/google/android/update-binary
+          for f in tools/ak3-core.sh META-INF/com/google/android/update-binary; do
+            if [ "$(grep -c 'tools/bootconfig-slot.sh' "$f")" != 1 ]; then
+              echo "::error::Could not add the bootconfig slot fallback to $f"
+              exit 1
+            fi
+          done
+
           # GKI device with header v4: only the kernel inside the boot partition is replaced.
           # Device check is disabled because crDroid device props vary across SM8550 OnePlus models.
           cat > anykernel.sh <<'EOF'
@@ -253,7 +273,7 @@ jobs:
           ### AnyKernel install
           # boot shell variables
           BLOCK=boot;
-          IS_SLOT_DEVICE=auto;
+          IS_SLOT_DEVICE=1;
           RAMDISK_COMPRESSION=auto;
           PATCH_VBMETA_FLAG=auto;
 

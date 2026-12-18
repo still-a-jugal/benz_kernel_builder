@@ -297,13 +297,13 @@ jobs:
           name: SM8550 ${{ env.KERNEL_VERSION }} - BakaSU + SUSFS + NoMount (#${{ github.run_number }})
           files: ${{ env.ZIP_NAME }}
           body: |
-            LineageOS OnePlus SM8550 kernel ('${{ env.KERNEL_BRANCH }}') packaged with AnyKernel3.
+            LineageOS OnePlus SM8550 kernel (`${{ env.KERNEL_BRANCH }}`) packaged with AnyKernel3.
 
             | Component | Version |
             | --- | --- |
-            | Kernel | '${{ env.KERNEL_VERSION }}' |
-            | BakaSU | '${{ env.BAKASU_VERSION }}' ('${{ env.BAKASU_COMMIT }}') |
-            | SUSFS | '${{ env.SUSFS_VERSION }}' ('${{ env.SUSFS_BRANCH }}') |
-            | NoMount | '${{ env.NOMOUNT_VERSION }}' |
-            | Clang | 'clang-r596125' |
+            | Kernel | `${{ env.KERNEL_VERSION }}` |
+            | BakaSU | `${{ env.BAKASU_VERSION }}` (`${{ env.BAKASU_COMMIT }}`) |
+            | SUSFS | `${{ env.SUSFS_VERSION }}` (`${{ env.SUSFS_BRANCH }}`) |
+            | NoMount | `${{ env.NOMOUNT_VERSION }}` |
+            | Clang | `clang-r596125` |
             | LTO | ThinLTO |
